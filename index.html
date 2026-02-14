@@ -1,0 +1,255 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>confined space</title>
+
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/dejavu-sans-mono@1.0.0/css/dejavu-sans-mono.css">
+
+<style>
+  body {
+    margin: 0;
+    background: #000;
+    color: #00ff66;
+    font-family: "DejaVu Sans Mono", monospace;
+    font-size: 13px;
+    line-height: 1.8;
+    overflow-x: hidden;
+  }
+
+  #terminal {
+    padding: 40px;
+    word-break: break-all;
+    white-space: pre-wrap;
+    width: 100%;
+    box-sizing: border-box;
+  }
+
+  .line {
+    margin-bottom: 20px;
+    display: block;
+  }
+
+  .signature {
+    display: inline;
+    opacity: .5;
+    margin-left: 8px;
+    white-space: nowrap;
+  }
+
+  .caret::after {
+    content: "|";
+    margin-left: 2px;
+    animation: blink 1s steps(1) infinite;
+  }
+  @keyframes blink { 50% { opacity: 0 } }
+
+  #ending {
+    position: fixed;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 24px;
+    opacity: 0;
+    pointer-events: none;
+    z-index: 10;
+  }
+
+  #ending.show {
+    opacity: 1;
+    animation: softBlink 1.6s infinite;
+  }
+
+  @keyframes softBlink {
+    0%, 100% { opacity: .25 }
+    50% { opacity: 1 }
+  }
+
+  input {
+    position: absolute;
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  @media (max-width: 768px) {
+    #terminal { padding: 20px; }
+    body { font-size: 12px; }
+    #ending {
+      font-size: 18px;
+      text-align: center;
+      padding: 0 20px;
+    }
+  }
+</style>
+</head>
+
+<body>
+
+<div id="terminal">
+  <div class="line">WELCOME TO THE CONFINED SPACE</div>
+</div>
+
+<div id="ending">Pieces of You</div>
+<input id="buffer" autocomplete="off">
+
+<script>
+const terminal = document.getElementById('terminal');
+const buffer   = document.getElementById('buffer');
+const ending   = document.getElementById('ending');
+
+const SIGNATURE   = ' - 익명의 투고자';
+const TYPE_SPEED  = 20;
+const IDLE_DELAY  = 800;
+const GLITCH_CHARS = '!@#$%^&*()_+-=[]{};:\'",.<>?/\\|~`';
+
+let currentLine = null;
+let idleTimer   = null;
+let count       = 0;
+let locked      = false;
+let submitting  = false;
+
+let messages = [
+ "나에게도 음악을 들려준 사람이 있었다....\n그 분은\n피아노를 치던 분이었다.",
+  "몸과 생각이 잘게 나뉜 나를\n뭍으로 건져낸 사람들이 있었다.\n이제 나도 그 틈을 비집고 들어간다.\n움켜쥐어본다면\n나도 그들이 될 수 있을까.",
+  "연결된 느낌이\n나를 하루씩 늘리는 거 같다.",
+  "음악이 끝나면 장면이 넘어갈 것이다.\n그전까지는 이 상태가 유지된다.\n떠나지 않는다.\n여기에 있다.",
+  "아래에 있다는 느낌이 지속된다.\n지금 이 음악은 방 안에 낮게 깔려 있다.\n몸은 아직 침대이다.",
+  "너의 다음 무모함은 더 채울 타이밍\n동이 틀 무대에서 튀어나올 힘이길",
+  "그때마다\n옆에서 하중을 받쳐주던 움직임들...\n내 차례가 되기를",
+  "하얀색, 네모, 연결, 구원\n구원\n구원\n구원\n구원\n구원\n구원",
+  "어디쯤 있는지 감각이 흐릿......\n왼쪽인지 오른쪽인지도 모르겠다.\n사실\n나에게 이 별은 어느 쪽에서든 무겁다....",
+
+  "하늘이 맑고 밝아지는 때,\n거기서 열 둘을 더 세면,\n우리 다시 만날 수 있을텐데.",
+  
+  "우릴 힘껏 끌어 안아주었던 순간을 기억해.\n이번에는 우리 차례야!\n•\n•\n•\n<4월에서 새어나온 빛 줄기에게서>",
+  
+  "우리 다시 만나는 날..\n\n日에서 月을 나누면\n그 빛은 너에게 닿을 소중한 노래가 될거야."
+];
+
+function mojibake(str){
+  const bytes = new TextEncoder().encode(str);
+  return Array.from(bytes).map(b=>{
+    if(b>=32 && b<=126) return String.fromCharCode(b);
+    return String.fromCharCode(0xA0 + (b % 95));
+  }).join('');
+}
+
+function createInputLine(){
+  currentLine = document.createElement('div');
+  currentLine.className = 'line caret';
+  terminal.appendChild(currentLine);
+  window.scrollTo(0, document.body.scrollHeight);
+}
+
+function lockInput(text){
+  currentLine.classList.remove('caret');
+  currentLine.textContent = text;
+  const sig = document.createElement('span');
+  sig.className = 'signature';
+  sig.textContent = SIGNATURE;
+  currentLine.appendChild(sig);
+  currentLine = null;
+}
+
+function typeSystemMessage(text){
+  const line = document.createElement('div');
+  line.className = 'line';
+  terminal.appendChild(line);
+
+  let i = 0;
+  const iv = setInterval(()=>{
+    line.textContent = text.slice(0, i++);
+    if(i > text.length){
+      clearInterval(iv);
+      const sig = document.createElement('span');
+      sig.className = 'signature';
+      sig.textContent = SIGNATURE;
+      line.appendChild(sig);
+      window.scrollTo(0, document.body.scrollHeight);
+    }
+  }, TYPE_SPEED);
+}
+
+function startGlitchCollapse(){
+  locked = true;
+  ending.classList.add('show');
+  const chars = terminal.innerText.split('');
+  let i = 0;
+  const iv = setInterval(()=>{
+    if(i >= chars.length){
+      clearInterval(iv);
+      startIdleGlitch(chars);
+      return;
+    }
+    if(chars[i] !== '\n'){
+      chars[i] = GLITCH_CHARS[Math.floor(Math.random()*GLITCH_CHARS.length)];
+    }
+    terminal.innerText = chars.join('');
+    i++;
+  }, 10);
+}
+
+function startIdleGlitch(chars){
+  setInterval(()=>{
+    for(let i=0;i<chars.length;i++){
+      if(chars[i] !== '\n' && Math.random() < 0.01){
+        chars[i] = GLITCH_CHARS[Math.floor(Math.random()*GLITCH_CHARS.length)];
+      }
+    }
+    terminal.innerText = chars.join('');
+  }, 80);
+}
+
+document.body.addEventListener('click', ()=> buffer.focus());
+buffer.focus();
+createInputLine();
+
+buffer.addEventListener('input', ()=>{
+  if(locked || submitting || !currentLine) return;
+  const raw = buffer.value;
+  currentLine.textContent = mojibake(raw);
+
+  clearTimeout(idleTimer);
+  idleTimer = setTimeout(()=>{
+    if(currentLine && !locked){
+      currentLine.textContent = raw;
+    }
+  }, IDLE_DELAY);
+});
+
+buffer.addEventListener('keydown', e=>{
+  if(e.key !== 'Enter' || locked) return;
+  e.preventDefault();
+  if(submitting) return;
+
+  const value = buffer.value;
+  if(!value.trim()) return;
+
+  submitting = true;
+  clearTimeout(idleTimer);
+  lockInput(value);
+  count++;
+
+  if(messages.length > 0){
+    const idx = Math.floor(Math.random()*messages.length);
+    const msg = messages.splice(idx,1)[0];
+    setTimeout(() => {
+        typeSystemMessage(msg);
+        if(count < 3) createInputLine();
+        submitting = false;
+    }, 300);
+  }
+
+  buffer.value = '';
+
+  if(count === 3){
+    locked = true;
+    setTimeout(startGlitchCollapse, 1500);
+  }
+});
+</script>
+
+</body>
+</html>
